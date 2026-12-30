@@ -1,5 +1,5 @@
 /* Service worker: membuat aplikasi bisa dibuka tanpa internet */
-const V = 'pemutar-v3';
+const V = 'pemutar-v4';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
