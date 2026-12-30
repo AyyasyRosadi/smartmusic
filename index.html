@@ -181,7 +181,23 @@ input[type=file]{display:none}
   .sheet-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:14}
   .sheet-backdrop.show{opacity:1;pointer-events:auto}
 }
-</style>
+/* ===== alat musik ===== */
+.inst-tabs{margin-bottom:8px}
+.inst-note{color:var(--mute);font-size:14px;line-height:1.5;margin:8px 0}
+.piano{position:relative;height:170px;margin:8px 0 4px;background:var(--bg);border-radius:12px;overflow:hidden;touch-action:none}
+.piano .wkey{position:absolute;bottom:0;width:calc(100%/14);height:100%;border:1px solid var(--line);border-radius:0 0 6px 6px;background:var(--panel);cursor:pointer;touch-action:manipulation;font-size:10px;color:var(--mute)}
+.piano .wkey:active,.piano .wkey.pressed{background:var(--accent);color:var(--accent-ink)}
+.piano .bkey{position:absolute;top:0;height:62%;border-radius:0 0 4px 4px;background:var(--disc);cursor:pointer;touch-action:manipulation;z-index:2}
+.piano .bkey:active,.piano .bkey.pressed{background:var(--accent)}
+.gstrings{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.gstr{flex:1 1 0;min-width:44px;padding:14px 6px;border-radius:12px;background:var(--bg);border:1.5px solid var(--line);font-weight:700;font-size:13px;text-align:center;touch-action:manipulation}
+.gstr:active,.gstr.hit{background:var(--accent);color:var(--accent-ink)}
+.chords{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chords .chip{flex:0 0 auto}
+.drumpad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+.drumpad button{padding:18px 6px;border-radius:14px;background:var(--bg);border:1.5px solid var(--line);font-weight:700;font-size:13px;text-align:center;touch-action:manipulation}
+.drumpad button:active{background:var(--accent);color:var(--accent-ink);transform:scale(.96)}
+@media (max-width:480px){.piano{height:140px}.drumpad{grid-template-columns:repeat(3,1fr)}}</style>
 </head>
 <body>
 <div class="app">
@@ -219,6 +235,7 @@ input[type=file]{display:none}
       <button class="dk" id="lyBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 11h16M4 16h10"/></svg><span>Lirik</span></button>
       <button class="dk" id="plBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 11h12M4 16h7M19 7v9M19 16a2 2 0 1 1-2-2"/></svg><span>Playlist</span></button>
       <button class="dk" id="dlBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg><span>Cari lagu</span></button>
+      <button class="dk" id="instBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 6v7M11 6v7M15 6v7M19 6v7"/><path d="M3 13h18"/></svg><span>Instrumen</span></button>
       <button class="dk" id="moreBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg><span>Lainnya</span></button>
     </nav>
   </section>
@@ -691,7 +708,7 @@ input[type=file]{display:none}
   };
 
   /* ===== persiapan audio, penyimpanan, kontrol tambahan ===== */
-  var live=[], safe=false, sleepT=null, sleepSel='Mati', sleepEnd=false, speed=1;
+  var live=[], safe=false, sleepT=null, sleepSel='Mati', sleepEnd=false, speed=1, instTab='piano';
   try{ safe=localStorage.getItem('pl_safe')==='1'; }catch(e){}
   try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){}
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(function(){}); }catch(e){}
@@ -811,6 +828,7 @@ input[type=file]{display:none}
     });
   }
   $('moreBtn').onclick=function(){ showModal('more','Lainnya'); renderMore(); };
+  $('instBtn').onclick=function(){ showModal('inst','Alat Musik'); renderInst(); };
 
   /* ===== tag lagu, sampul, favorit, lanjutkan ===== */
   var favs={}, favOnly=false, resumeAt=0, lastSave=0, hintShown=false;
@@ -967,7 +985,7 @@ input[type=file]{display:none}
   $('pickFiles').addEventListener('click',function(){ pop.classList.remove('open'); });
   $('emptyPick').onclick=function(){ $('pickFolder').click(); };
   function dockOn(k){
-    var m={eq:'eqBtn',ly:'lyBtn',pl:'plBtn',dl:'dlBtn',more:'moreBtn'};
+    var m={eq:'eqBtn',ly:'lyBtn',pl:'plBtn',dl:'dlBtn',inst:'instBtn',more:'moreBtn'};
     Object.keys(m).forEach(function(x){ $(m[x]).classList.toggle('on',x===k); });
   }
 
@@ -1151,6 +1169,188 @@ input[type=file]{display:none}
   }
   startLib();
   if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
+
+  /* ===== alat musik: piano, gitar, drum ===== */
+  var noiseBuf=null;
+  function getNoise(){
+    if(noiseBuf) return noiseBuf;
+    if(!getCtx()) return null;
+    var c=ctx, len=Math.floor(c.sampleRate*1), buf=c.createBuffer(1,len,c.sampleRate), d=buf.getChannelData(0);
+    for(var i=0;i<len;i++) d[i]=Math.random()*2-1;
+    noiseBuf=buf; return buf;
+  }
+  function noteFreq(midi){ return 440*Math.pow(2,(midi-69)/12); }
+  function pianoNote(midi){
+    var c=getCtx(); if(!c) return; wake();
+    var f=noteFreq(midi);
+    [1,1.002].forEach(function(det){
+      var o=c.createOscillator(), g=c.createGain();
+      o.type='triangle'; o.frequency.value=f*det;
+      g.gain.setValueAtTime(0.28, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+1.6);
+      o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+1.7);
+    });
+  }
+  function guitarString(midi){
+    var c=getCtx(); if(!c) return; wake();
+    var f=noteFreq(midi);
+    var o=c.createOscillator(), g=c.createGain(), fl=c.createBiquadFilter();
+    o.type='sawtooth'; o.frequency.value=f;
+    fl.type='lowpass'; fl.frequency.value=1100; fl.Q.value=1;
+    g.gain.setValueAtTime(0.32, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+0.9);
+    o.connect(fl); fl.connect(g); g.connect(c.destination);
+    o.start(); o.stop(c.currentTime+1.0);
+  }
+  function guitarStrum(notes,dir){
+    var c=getCtx(); if(!c) return; wake();
+    var ns=notes.slice(); if(dir>0) ns.reverse();
+    ns.forEach(function(m,i){ setTimeout(function(){ guitarString(m); }, i*38); });
+  }
+  function drumKick(){
+    var c=getCtx(); if(!c) return; wake();
+    var o=c.createOscillator(), g=c.createGain();
+    o.type='sine';
+    o.frequency.setValueAtTime(170, c.currentTime);
+    o.frequency.exponentialRampToValueAtTime(45, c.currentTime+0.13);
+    g.gain.setValueAtTime(0.9, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+0.38);
+    o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+0.42);
+  }
+  function drumSnare(){
+    var c=getCtx(); if(!c) return; wake();
+    var src=c.createBufferSource(); src.buffer=getNoise();
+    var f=c.createBiquadFilter(); f.type='highpass'; f.frequency.value=1200;
+    var g=c.createGain(); g.gain.setValueAtTime(0.5, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+0.16);
+    src.connect(f); f.connect(g); g.connect(c.destination); src.start(); src.stop(c.currentTime+0.18);
+    var o=c.createOscillator(), g2=c.createGain(); o.type='triangle'; o.frequency.value=190;
+    g2.gain.setValueAtTime(0.4, c.currentTime); g2.gain.exponentialRampToValueAtTime(0.001, c.currentTime+0.1);
+    o.connect(g2); g2.connect(c.destination); o.start(); o.stop(c.currentTime+0.12);
+  }
+  function drumHihat(closed){
+    var c=getCtx(); if(!c) return; wake();
+    var src=c.createBufferSource(); src.buffer=getNoise();
+    var f=c.createBiquadFilter(); f.type='highpass'; f.frequency.value=7500;
+    var g=c.createGain(); var dur=closed?0.05:0.28;
+    g.gain.setValueAtTime(0.32, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+dur);
+    src.connect(f); f.connect(g); g.connect(c.destination); src.start(); src.stop(c.currentTime+dur+0.02);
+  }
+  function drumTom(){
+    var c=getCtx(); if(!c) return; wake();
+    var o=c.createOscillator(), g=c.createGain();
+    o.type='sine';
+    o.frequency.setValueAtTime(230, c.currentTime);
+    o.frequency.exponentialRampToValueAtTime(115, c.currentTime+0.16);
+    g.gain.setValueAtTime(0.7, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+0.26);
+    o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+0.3);
+  }
+  function drumCrash(){
+    var c=getCtx(); if(!c) return; wake();
+    var src=c.createBufferSource(); src.buffer=getNoise();
+    var f=c.createBiquadFilter(); f.type='bandpass'; f.frequency.value=5200; f.Q.value=0.6;
+    var g=c.createGain(); g.gain.setValueAtTime(0.42, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+1.2);
+    src.connect(f); f.connect(g); g.connect(c.destination); src.start(); src.stop(c.currentTime+1.25);
+  }
+  function drumClap(){
+    var c=getCtx(); if(!c) return; wake();
+    for(var i=0;i<3;i++){
+      var t0=c.currentTime+i*0.016;
+      var src=c.createBufferSource(); src.buffer=getNoise();
+      var f=c.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1600; f.Q.value=2.5;
+      var g=c.createGain(); g.gain.setValueAtTime(0.5, t0); g.gain.exponentialRampToValueAtTime(0.001, t0+0.08);
+      src.connect(f); f.connect(g); g.connect(c.destination); src.start(t0); src.stop(t0+0.09);
+    }
+  }
+  function drumRim(){
+    var c=getCtx(); if(!c) return; wake();
+    var o=c.createOscillator(), g=c.createGain();
+    o.type='square'; o.frequency.value=800;
+    g.gain.setValueAtTime(0.25, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime+0.04);
+    o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+0.05);
+  }
+
+  var CHORDS={
+    'C':[48,52,55,60,64], 'G':[55,59,62,67,71], 'Am':[57,60,64,69],
+    'F':[53,57,60,65], 'D':[50,54,57,62], 'Em':[52,55,59,64],
+    'A':[57,61,64,69], 'E':[52,56,59,64]
+  };
+
+  function renderPianoBox(c){
+    var wrap=document.createElement('div'); wrap.className='piano';
+    var whites=[60,62,64,65,67,69,71,72,74,76,77,79,81,83];
+    var blacks=[{m:61,after:0},{m:63,after:1},{m:66,after:3},{m:68,after:4},{m:70,after:5},{m:73,after:7},{m:75,after:8},{m:78,after:10},{m:80,after:11},{m:82,after:12}];
+    var w=100/whites.length;
+    whites.forEach(function(m,i){
+      var k=document.createElement('button'); k.className='wkey'; k.style.left=(i*w)+'%'; k.style.width=w+'%';
+      k.textContent='';
+      var dn=function(e){ e.preventDefault(); pianoNote(m); k.classList.add('pressed'); };
+      var up=function(){ k.classList.remove('pressed'); };
+      k.addEventListener('pointerdown',dn); k.addEventListener('pointerup',up); k.addEventListener('pointercancel',up); k.addEventListener('pointerleave',up);
+      wrap.appendChild(k);
+    });
+    blacks.forEach(function(bk){
+      var k=document.createElement('button'); k.className='bkey';
+      var left=(bk.after+0.65)*w;
+      k.style.left=left+'%'; k.style.width=(w*0.6)+'%';
+      var dn=function(e){ e.preventDefault(); pianoNote(bk.m); k.classList.add('pressed'); };
+      var up=function(){ k.classList.remove('pressed'); };
+      k.addEventListener('pointerdown',dn); k.addEventListener('pointerup',up); k.addEventListener('pointercancel',up); k.addEventListener('pointerleave',up);
+      wrap.appendChild(k);
+    });
+    c.appendChild(wrap);
+    c.appendChild(el('p','inst-note','Tekan tuts untuk memainkan piano (2 oktaf, C4–B5). Mainkan bersama lagu yang sedang diputar.'));
+  }
+  function renderGuitarBox(c){
+    c.appendChild(el('p','inst-note','Klik senar atau akor untuk memainkan gitar.'));
+    var strings=document.createElement('div'); strings.className='gstrings';
+    var tuning=[{n:'E2',m:40},{n:'A2',m:45},{n:'D3',m:50},{n:'G3',m:55},{n:'B3',m:59},{n:'E4',m:64}];
+    tuning.forEach(function(s){
+      var b=document.createElement('button'); b.className='gstr'; b.textContent=s.n;
+      b.addEventListener('pointerdown',function(e){ e.preventDefault(); guitarString(s.m); b.classList.add('hit'); setTimeout(function(){ b.classList.remove('hit'); },130); });
+      strings.appendChild(b);
+    });
+    c.appendChild(strings);
+    var strum=document.createElement('button'); strum.className='chip'; strum.textContent='Strum semua senar';
+    strum.onclick=function(){ guitarStrum([40,45,50,55,59,64],1); };
+    var row=document.createElement('div'); row.className='chips'; row.appendChild(strum); c.appendChild(row);
+    c.appendChild(el('p','note','Akor:'));
+    var chips=document.createElement('div'); chips.className='chords';
+    Object.keys(CHORDS).forEach(function(name){
+      var ch=document.createElement('button'); ch.className='chip'; ch.textContent=name;
+      ch.onclick=function(){ guitarStrum(CHORDS[name],1); };
+      chips.appendChild(ch);
+    });
+    c.appendChild(chips);
+  }
+  function renderDrumBox(c){
+    c.appendChild(el('p','inst-note','Ketuk pad untuk memainkan drum.'));
+    var pads=[
+      ['Kick',drumKick],['Snare',drumSnare],['Hi-hat',function(){drumHihat(true);}],['Open HH',function(){drumHihat(false);}],
+      ['Tom',drumTom],['Crash',drumCrash],['Clap',drumClap],['Rim',drumRim]
+    ];
+    var grid=document.createElement('div'); grid.className='drumpad';
+    pads.forEach(function(p){
+      var b=document.createElement('button'); b.textContent=p[0];
+      b.addEventListener('pointerdown',function(e){ e.preventDefault(); p[1](); });
+      grid.appendChild(b);
+    });
+    c.appendChild(grid);
+  }
+  function renderInst(){
+    var b=$('mBody'); b.innerHTML='';
+    var tabs=document.createElement('div'); tabs.className='chips inst-tabs';
+    [['Piano','piano'],['Gitar','guitar'],['Drum','drum']].forEach(function(tn){
+      var ch=el('button','chip'+(instTab===tn[1]?' on':''),tn[0]);
+      ch.onclick=function(){ instTab=tn[1]; renderInst(); };
+      tabs.appendChild(ch);
+    });
+    b.appendChild(tabs);
+    var content=document.createElement('div');
+    if(instTab==='piano') renderPianoBox(content);
+    else if(instTab==='guitar') renderGuitarBox(content);
+    else renderDrumBox(content);
+    b.appendChild(content);
+  }
 
   /* ===== bottom sheet drag (phone) ===== */
   var listPanel=document.getElementById('listPanel');
